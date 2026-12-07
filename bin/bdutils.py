@@ -205,6 +205,111 @@ def run_bd_json(project_path: Path, cmd: list[str]):
         error(f"could not parse bd {label} JSON output: {exc}")
 
 
+# --- Bead graph ----------------------------------------------------------
+#
+# Walks over the records `bd list --json` returns. Shared by bd-log
+# (--children), bd-find-live (parked beads) and bd-tree.
+
+# The statuses 'bd defer' and 'bd close' set. bd owns the status vocabulary,
+# but these names are what its own commands write, so naming them is not a
+# guess.
+DEFERRED_STATUS = "deferred"
+CLOSED_STATUS = "closed"
+
+# The state of a bead that is not closed, one per bead, assigned top-down by
+# bead_states(). 'Parked' is the plain word for deferred and gated together.
+# 'blocked' is not a state name: bd uses it for waiting and gated together.
+BEAD_STATES = ("ready", "waiting", "gated", "deferred")
+
+
+def children_index(beads: list[dict]) -> dict[str, list[str]]:
+    """Map of each parent id to the ids of its children, from `parent` fields."""
+    children: dict[str, list[str]] = {}
+    for bead in beads:
+        parent, bid = bead.get("parent"), bead.get("id")
+        if parent and bid:
+            children.setdefault(parent, []).append(bid)
+    return children
+
+
+def descendant_ids(children: dict[str, list[str]], root: str) -> set[str]:
+    """Every id below `root` in `children` (from children_index), root excluded.
+
+    Membership is the transitive closure over the `parent` field. Nothing
+    matches on id *text*: dotted ids like 'proj-a1b.4' look as if they encode
+    parentage, but 'bd update --parent' reparents without renumbering, so a
+    moved bead keeps an id that names its former parent.
+    """
+    found: set[str] = set()
+    # `found` bounds the walk, so a parent cycle (which bd should never emit,
+    # but nothing here guarantees) terminates instead of spinning.
+    stack = [root]
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child != root and child not in found:
+                found.add(child)
+                stack.append(child)
+    return found
+
+
+def parked_ids(ids, deferred: set[str], blocked_by: dict[str, list[str]]) -> set[str]:
+    """The ids whose chain of blockers reaches a deferred bead.
+
+    A blocker that is itself blocked is followed, so a member gated through
+    its parent is parked too. A blocker that is merely open stops the walk:
+    waiting on live work is not parked. `blocked_by` is `bd blocked --json`'s
+    answer, so bd decides which dependency types block.
+    """
+    # The memo assumes the graph is acyclic, which bd enforces (`bd dep add`
+    # refuses a cycle). On a cycle a verdict computed with part of the graph
+    # cut off would be cached as final; the `path` check only keeps the walk
+    # finite.
+    memo: dict[str, bool] = {}
+
+    def is_parked(bid: str, path: frozenset[str]) -> bool:
+        if bid not in memo:
+            memo[bid] = any(
+                blocker in deferred
+                or (blocker not in path and is_parked(blocker, path | {bid}))
+                for blocker in blocked_by.get(bid, [])
+            )
+        return memo[bid]
+
+    return {bid for bid in ids if is_parked(bid, frozenset())}
+
+
+def blocked_by_map(project_path: Path) -> dict[str, list[str]]:
+    """Each bead `bd blocked` reports, mapped to the ids of its open blockers."""
+    listed = run_bd_json(project_path, ["bd", "blocked", "--json"])
+    return {b["id"]: list(b.get("blocked_by") or []) for b in listed if b.get("id")}
+
+
+def bead_states(beads: list[dict], blocked_by: dict[str, list[str]]) -> dict[str, str]:
+    """The BEAD_STATES entry of every bead in `beads` that is not closed.
+
+    Assigned top-down, so each bead gets exactly one:
+      deferred  its own status is deferred
+      gated     some chain of blockers reaches a deferred bead
+      waiting   blocked, and every chain of blockers leads to live work
+      ready     nothing unsatisfied in front of it
+    `beads` must include the deferred ones, since they decide who is gated.
+    """
+    deferred = {b["id"] for b in beads if b.get("status") == DEFERRED_STATUS}
+    live = [b["id"] for b in beads if b.get("status") != CLOSED_STATUS]
+    gated = parked_ids(live, deferred, blocked_by)
+    states = {}
+    for bid in live:
+        if bid in deferred:
+            states[bid] = "deferred"
+        elif bid in gated:
+            states[bid] = "gated"
+        elif blocked_by.get(bid):
+            states[bid] = "waiting"
+        else:
+            states[bid] = "ready"
+    return states
+
+
 @functools.cache
 def have_dolt() -> bool:
     """True if the `dolt` CLI is on PATH."""

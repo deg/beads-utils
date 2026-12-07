@@ -732,3 +732,87 @@ def test_resolve_beads_remote_prefers_the_dolt_remote(project, monkeypatch):
         "git@h:origin", "git origin")
     monkeypatch.setattr(bdutils, "get_git_remote_url", lambda p: "(no remote)")
     assert bdutils.resolve_beads_remote(project, project / ".beads", {}) is None
+
+
+# --- parked_ids ------------------------------------------------------------
+
+
+def test_a_bead_blocked_on_a_deferred_bead_is_parked():
+    assert bdutils.parked_ids(["m"], {"gate"}, {"m": ["gate"]}) == {"m"}
+
+
+def test_a_bead_blocked_through_its_parent_is_parked():
+    """The batch-gate shape: the parent sits on the gate, the child on the parent."""
+    parked = bdutils.parked_ids(
+        ["parent", "child"], {"gate"}, {"parent": ["gate"], "child": ["parent"]},
+    )
+    assert parked == {"parent", "child"}
+
+
+def test_a_bead_blocked_on_live_work_is_not_parked():
+    """Waiting on an open bead is a dependency, not a parking."""
+    assert bdutils.parked_ids(["b"], set(), {"b": ["a"]}) == set()
+
+
+def test_an_unblocked_bead_is_not_parked():
+    assert bdutils.parked_ids(["a"], {"gate"}, {}) == set()
+
+
+def test_one_deferred_blocker_among_live_ones_still_parks():
+    assert bdutils.parked_ids(["b"], {"gate"}, {"b": ["a", "gate"]}) == {"b"}
+
+
+def test_a_dependency_cycle_terminates():
+    """bd refuses cycles, but a walk that could hang on one is still a bug."""
+    assert bdutils.parked_ids(["a", "b"], set(), {"a": ["b"], "b": ["a"]}) == set()
+
+# --- bead graph: children_index, descendant_ids, bead_states -------------
+
+
+def graph_bead(iid, **fields):
+    return {"id": iid, "title": f"Title {iid}", "status": "open", **fields}
+
+
+def test_descendant_ids_walks_every_level_and_excludes_the_root():
+    beads = [graph_bead("e"), graph_bead("e.1", parent="e"), graph_bead("e.1.1", parent="e.1"),
+             graph_bead("x"), graph_bead("x.1", parent="x")]
+    children = bdutils.children_index(beads)
+    assert bdutils.descendant_ids(children, "e") == {"e.1", "e.1.1"}
+    assert bdutils.descendant_ids(children, "e.1.1") == set()
+
+
+def test_descendant_ids_follows_the_parent_field_not_the_id_text():
+    """A reparented bead keeps an id naming its former parent."""
+    beads = [graph_bead("a"), graph_bead("b"), graph_bead("a.1", parent="b")]
+    children = bdutils.children_index(beads)
+    assert bdutils.descendant_ids(children, "a") == set()
+    assert bdutils.descendant_ids(children, "b") == {"a.1"}
+
+
+def test_descendant_ids_terminates_on_a_parent_cycle():
+    beads = [graph_bead("a", parent="b"), graph_bead("b", parent="a")]
+    assert bdutils.descendant_ids(bdutils.children_index(beads), "a") == {"b"}
+
+
+def test_bead_states_assigns_each_open_bead_one_state():
+    beads = [
+        graph_bead("gate", status="deferred"),
+        graph_bead("gated"),             # waits on the deferred gate
+        graph_bead("gated-too"),         # waits on a gated bead
+        graph_bead("waiting"),           # waits on live work only
+        graph_bead("ready"),
+        graph_bead("busy", status="in_progress"),
+        graph_bead("done", status="closed"),
+    ]
+    blocked_by = {"gated": ["gate"], "gated-too": ["gated"], "waiting": ["ready"],
+                  "gate": ["ready"]}
+    assert bdutils.bead_states(beads, blocked_by) == {
+        "gate": "deferred", "gated": "gated", "gated-too": "gated",
+        "waiting": "waiting", "ready": "ready", "busy": "ready",
+    }
+
+
+def test_bead_states_names_only_the_documented_states():
+    beads = [graph_bead("a", status="deferred"), graph_bead("b"), graph_bead("c")]
+    states = bdutils.bead_states(beads, {"b": ["a"], "c": ["b"]})
+    assert set(states.values()) <= set(bdutils.BEAD_STATES)

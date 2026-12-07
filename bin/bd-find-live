@@ -21,7 +21,9 @@ import json
 import sys
 from pathlib import Path
 
-from bdutils import add_version_arg, resolve_project_path, run_bd_json
+from bdutils import (
+    add_version_arg, blocked_by_map, parked_ids, resolve_project_path, run_bd_json,
+)
 
 
 def bead_id(bead: dict) -> str:
@@ -44,37 +46,7 @@ def fetch(project_path: Path) -> tuple[list[dict], set[str], dict[str, list[str]
     deferred = run_bd_json(
         project_path, ["bd", "list", "--status=deferred", "--limit", "0", "--json"],
     )
-    blocked = run_bd_json(project_path, ["bd", "blocked", "--json"])
-    return (
-        beads,
-        {bead_id(b) for b in deferred},
-        {bead_id(b): list(b.get("blocked_by") or []) for b in blocked},
-    )
-
-
-def parked_ids(ids, deferred: set[str], blocked_by: dict[str, list[str]]) -> set[str]:
-    """The ids whose chain of blockers reaches a deferred bead.
-
-    A blocker that is itself blocked is followed, so a member gated through
-    its parent is parked too. A blocker that is merely open stops the walk:
-    waiting on live work is not parked.
-    """
-    # The memo assumes the graph is acyclic, which bd enforces (`bd dep add`
-    # refuses a cycle). On a cycle a verdict computed with part of the graph
-    # cut off would be cached as final; the `path` check only keeps the walk
-    # finite.
-    memo: dict[str, bool] = {}
-
-    def is_parked(bid: str, path: frozenset[str]) -> bool:
-        if bid not in memo:
-            memo[bid] = any(
-                blocker in deferred
-                or (blocker not in path and is_parked(blocker, path | {bid}))
-                for blocker in blocked_by.get(bid, [])
-            )
-        return memo[bid]
-
-    return {bid for bid in ids if is_parked(bid, frozenset())}
+    return beads, {bead_id(b) for b in deferred}, blocked_by_map(project_path)
 
 
 def lean(bead: dict) -> dict:

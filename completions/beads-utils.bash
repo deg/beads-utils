@@ -294,6 +294,25 @@ _beads_claude_traffic_monitor() {
   # no positional args.
 }
 
+_beads_bd_tree() {
+  local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+  COMPREPLY=()
+  __beads_split_eq
+  case $prev in
+    --width) return ;;
+    --color)
+      COMPREPLY=($(compgen -W "auto always never" -- "$cur"))
+      return 0 ;;
+  esac
+  if [[ $cur == -* ]]; then
+    __beads_flags "--markdown --width --no-pager --color --version -h --help"
+  elif [[ $COMP_CWORD -eq 1 ]]; then
+    __beads_values ids
+  else
+    __beads_dirs
+  fi
+}
+
 _beads_bd_find_live() {
   local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
   COMPREPLY=()
@@ -355,5 +374,6 @@ complete -F _beads_claude_session_find claude-session-find
 complete -F _beads_claude_session_rename claude-session-rename
 complete -F _beads_claude_traffic_monitor claude-traffic-monitor
 complete -F _beads_bd_find_live bd-find-live
+complete -F _beads_bd_tree bd-tree
 complete -F _beads_claude_memory_check claude-memory-check
 complete -F _beads_claude_memory_setup claude-memory-setup

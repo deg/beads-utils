@@ -49,6 +49,37 @@ everything, so a plain `bd-log` now answers "what happened here" for
 both. This one part needs the `dolt` CLI; without it the bead half still
 works exactly as before.
 
+## bd-tree
+
+An epic's remaining work has an order, and `bd list` cannot show it.
+`bd-tree <epic>` draws the open beads under it as a tree of what waits for
+what: the work that can start now at the left, and under each bead the
+beads waiting for it. Each bead appears once, under the blocker at the end
+of its longest chain; any other blocker it still needs is named after it
+(`<- also needs .34`) and gets a stub line pointing back, so no dependency
+is dropped silently. Tags say which beads are ready, in progress, gated
+behind a deferred bead, or deferred, and beads that wait on nothing come
+last. `--markdown` prints the same tree as a dated snapshot to paste into a
+planning doc.
+
+```
+app-k3f  Saved search filters  (10 open below it)
+
+.1                 Store each user's saved filters        [in progress]
+└─ .2              Filters panel on the search page
+   └─ .3           Share a filter by link
+      └─ .5        Enforce the filter limit               <- also needs .4
+         └─ .6     Usability check on phone and keyboard
+            ├─ .7  Retire the old search page
+            └─ .8  Filter presets for new users
+
+.4                 Decide the free plan's filter limit    [ready]
+└─ .5              (above)
+
+.9                 Import filters from the old app        [deferred]
+.10                Translate the filters panel            [ready]
+```
+
 ## bd-find-live
 
 An end-of-session audit wants the beads that are still *live*, and status

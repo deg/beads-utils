@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""Show the open beads under one bead as a tree of what waits for what.
+
+The scope is every bead below the root (by the `parent` field) that is not
+closed. The tree is drawn along `blocks` dependencies, from a bead to the
+beads waiting for it, so the work that can start now sits at the left. Each
+bead appears once, under the blocker at the end of its longest chain of
+waiting; any other blocker it still needs is named after it as "<- also
+needs", and gets a stub line pointing back at it. Beads that neither wait
+nor are waited for come last, in a flat list.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from bdutils import (
+    CLOSED_STATUS,
+    add_color_arg,
+    add_version_arg,
+    bead_states,
+    blocked_by_map,
+    children_index,
+    descendant_ids,
+    error,
+    paged_output,
+    paint,
+    resolve_project_path,
+    run_bd_json,
+    want_color,
+)
+
+# The dependency type drawn as an edge. Read directly rather than taken from
+# `bd blocked`, which also counts parent-child: drawing those would bury the
+# order of work under the hierarchy the scope already expresses.
+BLOCKS = "blocks"
+IN_PROGRESS = "in_progress"
+
+# Three columns a level, as tree(1) draws them: a bare corner with no
+# horizontal stroke reads as a faint tick in many terminal fonts.
+BRANCH, LAST, PIPE, BLANK = "├─ ", "└─ ", "│  ", "   "
+ELLIPSIS = "..."
+ALSO_NEEDS = "<- also needs"
+MIN_TITLE = 20
+# Room left for the tag column when fitting titles to the terminal: the
+# longest tag, '[in progress]', plus its two-space gap.
+TAG_ROOM = 15
+
+TAG_COLORS = {
+    "ready": "green",
+    "in progress": "blue",
+    "gated": "magenta",
+    "deferred": "red",
+}
+
+
+def natural_key(bid: str) -> list:
+    """Sort key that orders '.9' before '.10'."""
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", bid)]
+
+
+@dataclass
+class Forest:
+    """The layout: who sits under whom, and what each bead still needs."""
+    members: set[str]
+    under: dict[str, list[str]] = field(default_factory=dict)
+    stubs: dict[str, list[str]] = field(default_factory=dict)
+    placed_under: dict[str, str] = field(default_factory=dict)
+    also_needs: dict[str, list[str]] = field(default_factory=dict)
+    outside: list[str] = field(default_factory=list)
+
+    @property
+    def roots(self) -> list[str]:
+        """Beads under no blocker that something waits on, in id order."""
+        return sorted(
+            (m for m in self.members
+             if m not in self.placed_under and (self.under.get(m) or self.stubs.get(m))),
+            key=natural_key,
+        )
+
+    @property
+    def loose(self) -> list[str]:
+        """Beads that neither wait on nor hold up anything in the scope."""
+        return sorted(
+            (m for m in self.members
+             if m not in self.placed_under
+             and not self.under.get(m) and not self.stubs.get(m)),
+            key=natural_key,
+        )
+
+
+def open_blockers(bead: dict, by_id: dict[str, dict]) -> list[str]:
+    """Ids of the beads `bead` waits on through a `blocks` edge, closed ones dropped.
+
+    A blocker missing from `by_id` (another project's, say) counts as open:
+    nothing here can say it is done.
+    """
+    found = []
+    for dep in bead.get("dependencies") or []:
+        if dep.get("type") != BLOCKS:
+            continue
+        bid = dep.get("depends_on_id")
+        if bid and by_id.get(bid, {}).get("status") != CLOSED_STATUS:
+            found.append(bid)
+    return found
+
+
+def build_forest(members: set[str], by_id: dict[str, dict]) -> Forest:
+    """Place each member under one blocker and record what else it needs.
+
+    A bead goes under its blocker with the longest chain of waiting in front
+    of it, so the longest path through the work reads as one branch. Its
+    other in-scope blockers are named as "also needs", except those its
+    placed blocker already waits on, directly or through others: those are
+    implied, and naming them would list half the branch above.
+    """
+    forest = Forest(members=members)
+    blockers = {m: [b for b in open_blockers(by_id[m], by_id) if b in members]
+                for m in members}
+    outside: set[str] = set()
+    for m in members:
+        extra = [b for b in open_blockers(by_id[m], by_id) if b not in members]
+        if extra:
+            forest.also_needs[m] = extra
+            outside.update(extra)
+    forest.outside = sorted(outside, key=natural_key)
+
+    # bd refuses dependency cycles; `visiting` only keeps the walks finite
+    # if one ever got through.
+    depth: dict[str, int] = {}
+    visiting: set[str] = set()
+
+    def chain(m: str) -> int:
+        if m not in depth:
+            visiting.add(m)
+            depth[m] = 1 + max((chain(b) for b in blockers[m] if b not in visiting),
+                               default=-1)
+            visiting.discard(m)
+        return depth[m]
+
+    upstream: dict[str, set[str]] = {}
+
+    def waits_on(m: str) -> set[str]:
+        """Every member `m` waits on, directly or through others."""
+        if m not in upstream:
+            upstream[m] = set()
+            for b in blockers[m]:
+                upstream[m] |= {b} | waits_on(b)
+        return upstream[m]
+
+    for m in sorted(members, key=natural_key):
+        if not blockers[m]:
+            continue
+        ordered = sorted(blockers[m], key=natural_key)
+        primary = max(ordered, key=chain)  # max keeps the first of a tie
+        forest.placed_under[m] = primary
+        forest.under.setdefault(primary, []).append(m)
+        implied = waits_on(primary)
+        extra = [b for b in ordered if b != primary and b not in implied]
+        for b in extra:
+            forest.stubs.setdefault(b, []).append(m)
+        if extra:
+            forest.also_needs[m] = extra + forest.also_needs.get(m, [])
+    for kids in (*forest.under.values(), *forest.stubs.values()):
+        kids.sort(key=natural_key)
+    return forest
+
+
+@dataclass
+class Row:
+    prefix: str
+    bid: str
+    title: str
+    tag: str = ""
+    note: str = ""
+    stub: bool = False
+
+
+def short_id(bid: str, root: str) -> str:
+    """`bid` relative to the root: 'proj-a1b.4.2' under 'proj-a1b' is '.4.2'."""
+    return bid[len(root):] if bid.startswith(root + ".") else bid
+
+
+def tag_for(bead: dict, state: str | None) -> str:
+    """'in progress' when that is the status, else the bead's state."""
+    if bead.get("status") == IN_PROGRESS:
+        return "in progress"
+    return state or bead.get("status") or "?"
+
+
+def layout(forest: Forest, by_id: dict[str, dict], states: dict[str, str],
+           root: str) -> list[list[Row]]:
+    """The rows of each tree, then one group of the loose beads."""
+    order: dict[str, int] = {}
+
+    def number(m: str) -> None:
+        order[m] = len(order)
+        for kid in forest.under.get(m, []):
+            number(kid)
+
+    for r in forest.roots:
+        number(r)
+
+    def row(m: str, prefix: str, placed: bool) -> Row:
+        tag = tag_for(by_id[m], states.get(m))
+        # Under a blocker, waiting is what the position already says.
+        if placed and tag == "waiting":
+            tag = ""
+        needs = forest.also_needs.get(m)
+        note = f"{ALSO_NEEDS} {', '.join(short_id(b, root) for b in needs)}" if needs else ""
+        return Row(prefix, short_id(m, root), by_id[m].get("title") or "", tag, note)
+
+    def walk(m: str, lead: str, branch: str, rows: list[Row], placed: bool) -> None:
+        rows.append(row(m, lead + branch, placed))
+        kids = [(k, False) for k in forest.under.get(m, [])]
+        kids += [(k, True) for k in forest.stubs.get(m, [])]
+        inner = lead + ("" if not branch else (BLANK if branch == LAST else PIPE))
+        for n, (kid, is_stub) in enumerate(kids):
+            mark = LAST if n == len(kids) - 1 else BRANCH
+            if is_stub:
+                where = "above" if order[kid] < order[m] else "below"
+                rows.append(Row(inner + mark, short_id(kid, root), f"({where})", stub=True))
+            else:
+                walk(kid, inner, mark, rows, True)
+
+    groups = []
+    for r in forest.roots:
+        rows: list[Row] = []
+        walk(r, "", "", rows, False)
+        groups.append(rows)
+    if forest.loose:
+        groups.append([row(m, "", False) for m in forest.loose])
+    return groups
+
+
+def truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit - len(ELLIPSIS)] + ELLIPSIS
+
+
+def render(groups: list[list[Row]], width: int | None, color: bool) -> list[str]:
+    """Aligned text lines: id column, title column, then tag and note."""
+    rows = [r for g in groups for r in g]
+    if not rows:
+        return []
+    id_w = max(len(r.prefix) + len(r.bid) for r in rows) + 2
+    title_w = max(len(r.title) for r in rows)
+    if width:
+        title_w = min(title_w, max(MIN_TITLE, width - id_w - TAG_ROOM))
+    lines = []
+    for n, group in enumerate(groups):
+        if n:
+            lines.append("")
+        for r in group:
+            head = f"{r.prefix}{r.bid}".ljust(id_w)
+            if r.stub:
+                lines.append(head + paint(r.title, "dim", color))
+                continue
+            tail = "  ".join(p for p in (
+                paint(f"[{r.tag}]", TAG_COLORS.get(r.tag, ""), color) if r.tag else "",
+                r.note,
+            ) if p)
+            title = truncate(r.title, title_w)
+            lines.append((head + (title.ljust(title_w) + "  " + tail if tail else title)).rstrip())
+    return lines
+
+
+def outside_lines(forest: Forest, by_id: dict[str, dict], states: dict[str, str]) -> list[str]:
+    """One line per bead outside the scope that a member still needs."""
+    lines = []
+    for bid in forest.outside:
+        bead = by_id.get(bid)
+        if bead is None:
+            lines.append(f"{bid}  (not in this project)")
+        else:
+            lines.append(f"{bid}  {bead.get('title') or ''}  [{tag_for(bead, states.get(bid))}]")
+    return lines
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Show the open beads under one bead as a tree of what waits for what.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  bd-tree proj-a1b              The open beads under proj-a1b\n"
+            "  bd-tree proj-a1b --markdown   The same, as a dated snapshot to paste into a doc\n"
+            "\n"
+            "Each bead sits under the blocker at the end of its longest chain of\n"
+            "waiting. '<- also needs' names its other open blockers, except those\n"
+            "already implied by the one it sits under, and each of those blockers\n"
+            "gets a stub line, '(above)' or '(below)', pointing back at it. Ids\n"
+            "starting with '.' are relative to the root.\n"
+            "\n"
+            "Tags: ready, in progress, waiting (shown only where the position does\n"
+            "not already say it), gated (waits, through some chain, on a deferred\n"
+            "bead), deferred. Only 'blocks' dependencies are drawn. Needs `bd` on PATH.\n"
+        ),
+    )
+    parser.add_argument("root", help="the bead whose open descendants to show (full id)")
+    parser.add_argument(
+        "project", nargs="?", default=".",
+        help="path to a beads project (default: current directory)",
+    )
+    parser.add_argument(
+        "--markdown", action="store_true",
+        help="print a dated Markdown snapshot: heading, the tree in a code block, "
+             "titles in full, no color",
+    )
+    parser.add_argument(
+        "--width", type=int, metavar="N",
+        help="cut titles so lines fit N columns; 0 never cuts "
+             "(default: the terminal's width, or 0 when not a terminal)",
+    )
+    parser.add_argument("--no-pager", action="store_true",
+                        help="write directly to stdout; skip the pager")
+    add_color_arg(parser)
+    add_version_arg(parser)
+    args = parser.parse_args()
+    project_path: Path = resolve_project_path(args.project)
+
+    # Resolved before paging: the pager's pipe is never a terminal.
+    color = want_color(args.color) and not args.markdown
+    if args.markdown:
+        width = None
+    elif args.width is not None:
+        width = args.width or None
+    else:
+        width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+
+    beads = run_bd_json(project_path, ["bd", "list", "--all", "--limit", "0", "--json"])
+    by_id = {b["id"]: b for b in beads if b.get("id")}
+    root = args.root
+    if root not in by_id:
+        error(f"no bead '{root}' in {project_path} (give its full id)")
+    members = {m for m in descendant_ids(children_index(beads), root)
+               if by_id[m].get("status") != CLOSED_STATUS}
+
+    title = by_id[root].get("title") or ""
+    if not members:
+        print(f"{root}  {title}: no open beads below it")
+        return 0
+
+    states = bead_states(beads, blocked_by_map(project_path))
+    forest = build_forest(members, by_id)
+    lines = render(layout(forest, by_id, states, root), width, color)
+    outside = outside_lines(forest, by_id, states)
+
+    with paged_output(args.no_pager) as out:
+        if args.markdown:
+            out.write(f"# Open beads under {root}, by dependency\n\n")
+            out.write(
+                f"{root}: {title}. A snapshot taken {date.today().isoformat()}: it goes "
+                f"stale as beads close, and `bd-tree {root}` shows the live state. "
+                f"Ids starting with `.` are `{root}.N`.\n\n"
+            )
+            out.write("```\n" + "\n".join(lines) + "\n```\n")
+            if outside:
+                out.write("\nNeeded from outside it:\n\n")
+                out.write("".join(f"- {line}\n" for line in outside))
+        else:
+            out.write(f"{root}  {title}  ({len(members)} open below it)\n\n")
+            out.write("\n".join(lines) + "\n")
+            if outside:
+                out.write("\nNeeded from outside it:\n")
+                out.write("".join(f"  {line}\n" for line in outside))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

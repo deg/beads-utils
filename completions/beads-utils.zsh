@@ -1,4 +1,4 @@
-#compdef bd-view bd-log bd-export-csv bd-dolt-check bd-dolt-diff bd-verify-backup bd-find-live claude-session-find claude-session-list claude-session-rename claude-session-report claude-sessions-review claude-traffic-monitor claude-memory-check claude-memory-setup
+#compdef bd-view bd-log bd-export-csv bd-dolt-check bd-dolt-diff bd-verify-backup bd-find-live bd-tree claude-session-find claude-session-list claude-session-rename claude-session-report claude-sessions-review claude-traffic-monitor claude-memory-check claude-memory-setup
 #
 # zsh tab completion for beads-utils.
 #
@@ -262,6 +262,17 @@ _beads_dispatch() {
       '1:session:__beads_sessions' \
       '2:title:'
     ;;
+  bd-tree)
+    _arguments -s -S \
+      '(- *)--version[show version and exit]' \
+      '(- *)'{-h,--help}'[show help and exit]' \
+      '--markdown[print a dated Markdown snapshot to paste into a doc]' \
+      '--width=[cut titles so lines fit this many columns; 0 never cuts]:columns' \
+      '--no-pager[write directly to stdout; skip the pager]' \
+      '--color=[color the tags]:when:(auto always never)' \
+      '1:bead:__beads_ids' \
+      '2:project:_files -/'
+    ;;
   bd-find-live)
     _arguments -s -S \
       '(- *)--version[show version and exit]' \
@@ -288,6 +299,6 @@ _beads_dispatch() {
 
 compdef _beads_dispatch \
   bd-view bd-log bd-export-csv bd-dolt-check bd-dolt-diff bd-verify-backup \
-  bd-find-live claude-session-find claude-session-list claude-session-rename \
+  bd-find-live bd-tree claude-session-find claude-session-list claude-session-rename \
   claude-session-report claude-sessions-review claude-traffic-monitor \
   claude-memory-check claude-memory-setup

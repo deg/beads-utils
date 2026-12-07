@@ -81,6 +81,10 @@ Current scripts:
   minus those parked behind a deferred bead (a chain of blockers that reaches
   one). `--lean` swaps each notes log for `notes_len`. Names what it left out
   on stderr. Feeds the `/close-shop` bead audit.
+- `bd-tree` — The open beads under one bead as a tree of what waits for
+  what: `blocks` edges only, each bead once under its longest chain, other
+  open blockers named as "also needs", tagged with its state. `--markdown`
+  gives a dated snapshot to paste into a doc. Takes a bead id.
 - `claude-session-find` — Finds an old Claude Code session's UUID by grepping
   transcripts; current project by default, `-g` for all.
 - `claude-session-list` — Git-log-style listing of recent Claude Code
@@ -115,7 +119,8 @@ Shared helpers, both stdlib-only:
 
 - `bdutils.py` — `error()`, `warn()`, `resolve_project_path()`,
   `format_ts()`, `format_priority()`, `paged_output()`, `run_bd_json()` (the
-  `bd ... --json` runner `bd-log` and `bd-find-live` share), and color
+  `bd ... --json` runner `bd-log` and `bd-find-live` share), the bead-graph
+  walks (`descendant_ids()`, `parked_ids()`, `bead_states()`), and color
   (`add_color_arg()`, `want_color()`, `paint()`), plus the git/Dolt plumbing
   (`dolt_sync_state()` and the `dolt_*` readers) that `bd-dolt-check`,
   `bd-dolt-diff` and `bd-verify-backup` share.
@@ -153,7 +158,8 @@ hand:
 Most scripts accept an optional project path argument (default: cwd) and print a
 user-facing summary to stdout / errors to stderr with non-zero exit on failure.
 Exceptions: `bd-view` takes an issue id (and relies on `bd`'s own `.beads/`
-auto-discovery from the current directory); `claude-session-find` takes a search
+auto-discovery from the current directory); `bd-tree` takes an issue id, then
+the optional project path; `claude-session-find` takes a search
 query; `claude-session-report` takes a
 Claude session UUID, title substring, or `.jsonl` path; `claude-session-list`
 and `claude-sessions-review` take no positional args (current project
@@ -174,7 +180,7 @@ tests and costs nothing otherwise:
 
 | Rule file | Loads for |
 |---|---|
-| `bd-log.md`, `bd-dolt-check.md`, `bd-dolt-diff.md`, `bd-verify-backup.md`, `bd-view.md`, `bd-find-live.md` | that script and its test file |
+| `bd-log.md`, `bd-dolt-check.md`, `bd-dolt-diff.md`, `bd-verify-backup.md`, `bd-view.md`, `bd-find-live.md`, `bd-tree.md` | that script and its test file |
 | `claude-memory.md` | `claude-memory-check`, `claude-memory-setup`, the two memory hooks, their tests |
 | `hooks.md` | `hooks/claim-guard.sh`, `hooks/defer-hint.sh`, `tests/test_workflow_hooks.py` |
 | `skills.md` | `skills/`, `tests/test_skills.py`, `tools/title_rules.py` and its tests |
@@ -258,8 +264,8 @@ renders in full, and nothing is said unless `--about` asked for memories.
 is `#!/usr/bin/env -S uv run --script` and PEP 723 inline metadata declares the
 `rich` + `markdown-it-py` deps, which uv resolves into a per-script cached venv
 (no global Python install touched). All other scripts are Python 3 stdlib only.
-`bd` itself is needed only by `bd-export-csv`, `bd-log`, `bd-find-live`, `bd-view`
-and `bd-complete`'s `ids`. `bd-dolt-check` and `bd-verify-backup` read git, Dolt and
+`bd` itself is needed only by `bd-export-csv`, `bd-log`, `bd-find-live`, `bd-tree`,
+`bd-view` and `bd-complete`'s `ids`. `bd-dolt-check` and `bd-verify-backup` read git, Dolt and
 `.beads/` files directly. `bd-verify-backup` never runs `bd` and does need `dolt`:
 without it the beads check is `UNVERIFIABLE`, which fails there, though
 `bd-dolt-check` exits 0 on it. The `claude-session-*` scripts,

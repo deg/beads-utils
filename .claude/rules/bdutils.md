@@ -24,4 +24,10 @@ the bright slots (90–97) are repurposed as *greys* by Solarized, and
 bright colors" — so bolting `bold` onto a hue can silently remove the
 hue. Both were tried against a real Solarized Light terminal and backed
 out. Widen the colored *area* or pick a better-separated hue instead.
+The bead-graph section holds the walks three scripts share:
+`children_index()` and `descendant_ids()` (the `parent`-field closure behind
+`bd-log --children` and `bd-tree`'s scope), `parked_ids()` (from
+`bd-find-live`), `blocked_by_map()` (`bd blocked`'s answer) and
+`bead_states()`, which gives each open bead one of `BEAD_STATES` (ready,
+waiting, gated, deferred: the vocabulary agreed in beads-utils-8id).
 Imported by scripts in this repo; keep small and stdlib-only.

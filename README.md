@@ -23,7 +23,8 @@ is already on your disk, plus a set of Claude Code skills and hooks that carry
 a disciplined way of working with beads into the agent itself:
 
 - A git-log for beads *and* memories (`bd-log`), a renderer for long beads
-  (`bd-view`), the live-work listing an audit needs (`bd-find-live`), and
+  (`bd-view`), the remaining work of an epic as a tree (`bd-tree`), the
+  live-work listing an audit needs (`bd-find-live`), and
   checks that your beads really reached the remote (`bd-dolt-check`,
   `bd-verify-backup -g` for every repo on the machine).
 - Session tools: list, find, rename and export Claude Code sessions, spot the
@@ -65,7 +66,7 @@ it is for); nothing is installed without your yes, and `make doctor` runs the
 same check on its own. Besides Python 3, `git` and `make`:
 
 - `bd` — the scripts that read beads through it (`bd-log`, `bd-view`,
-  `bd-find-live`, `bd-export-csv`) and the skills.
+  `bd-tree`, `bd-find-live`, `bd-export-csv`) and the skills.
 - `jq` — the hooks; `make install-claude` and `claude-memory-setup` refuse
   without it.
 - `uv` — `bd-view`, which renders Markdown with `rich`.
@@ -82,6 +83,7 @@ The `claude-session-*` tools need none of these.
 |---|---|---|
 | [`bd-log`](bin/bd-log) | Git-log-style timeline of bead *and* memory lifecycle events — created, changed, ended | [§](docs/beads.md#bd-log) |
 | [`bd-view`](bin/bd-view) | Pretty-print a single bead with rendered Markdown | [§](docs/beads.md#bd-view) |
+| [`bd-tree`](bin/bd-tree) | Show the open beads under one bead as a tree of what waits for what, with each bead's state | [§](docs/beads.md#bd-tree) |
 | [`bd-find-live`](bin/bd-find-live) | List the beads that are live work — open or in progress, minus those parked behind a deferred bead — as JSON | [§](docs/beads.md#bd-find-live) |
 | [`bd-export-csv`](bin/bd-export-csv) | Export the bead database to a flat CSV for spreadsheet review | [§](docs/beads.md#bd-export-csv) |
 | [`bd-dolt-check`](bin/bd-dolt-check) | Verify the Dolt data behind a `bd` repo is actually committed and pushed to its git remote | [§](docs/beads.md#bd-dolt-check-and-bd-dolt-diff) |

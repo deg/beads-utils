@@ -2,6 +2,10 @@
 
 * [fix] `claim-guard` no longer asks when the bead being claimed blocks one in progress: a fix that review found and that must land first. The ask now says how to record that (`bd dep add <in-progress-id> <new-id>`)
 * [breaking] The scripts moved into `bin/` (and `CONTRIBUTING.md` into `.github/`), so the README shows near the top of the repo page; re-run `make install` to repoint your links, and run a script from the clone as `bin/<script>`
+* [feature] Add `bd-tree`, which shows the open beads under an epic as a tree of what waits for what, so the order of the remaining work is visible
+  * Each bead appears once; a second blocker is named as "also needs" rather than dropped
+  * Tags say which beads are ready, in progress, gated behind a deferred bead, or deferred
+  * `--markdown` prints a dated snapshot to paste into a planning doc
 * [feature] Add `bd-verify-backup`, which says whether a repo would lose anything if this machine died: uncommitted files or stashes, branches not pushed, or beads not pushed
   * `-g/--global` checks every beads repo on the machine at once, one line each, failures first
   * Fetches first so the answer is current; `--no-fetch` skips it
@@ -36,6 +40,7 @@
 * [fix] `bd-dolt-check` says it could not check the remote when `git ls-remote` fails (offline, refused), instead of reporting the beads as never pushed
 * [fix] Stop telling server-mode users that `bd dolt commit` commits nothing — bd 1.3.0 fixed that, so `bd-dolt-check` now gives both modes the same remedy and keeps the `bd dolt stop` workaround as a note for older bd
 * [refactor] Move `bd-log`'s `bd ... --json` runner into `bdutils`, where `bd-find-live` shares it
+* [refactor] Move the subtree walk and the parked-bead check into `bdutils`, where `bd-log`, `bd-find-live` and `bd-tree` share them
 * [cleanup] Bring the README, `CLAUDE.md` and the PR template up to date with the scripts added since v0.4.0
 * [feature] `make install`, `make install-claude` and `make doctor` report which of the tools the scripts and hooks need are present and, on a terminal, offer to install each missing one; nothing is installed without a yes
 * [cleanup] Make the README a front page (why, install, an index of scripts and skills) and move the prose to `docs/` pages; a test checks every link and anchor

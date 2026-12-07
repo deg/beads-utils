@@ -7,8 +7,11 @@ import sys
 from pathlib import Path
 
 from bdutils import (
+    DEFERRED_STATUS,
     add_color_arg,
     add_version_arg,
+    children_index,
+    descendant_ids,
     dolt_sql_json,
     error,
     format_priority,
@@ -138,10 +141,6 @@ UNCOMMITTED = "(uncommitted)"
 # which is why the sort key substitutes a sentinel that outranks every real
 # timestamp.
 NO_TIMESTAMP_SORTS_AS = "\uffff"
-# The one status name this script knows. bd owns the status vocabulary and
-# --status passes it through uninterpreted, but 'deferred' is what 'bd defer'
-# itself sets, so naming it is not a guess about the vocabulary.
-DEFERRED_STATUS = "deferred"
 PENDING_HEADER = "uncommitted -- no date until committed"
 LEGEND_INDENT = "  "
 
@@ -234,36 +233,14 @@ def select_subtrees(
     closure over the 'parent' field -- walked over `topology` (the whole
     'bd list --all' set) rather than over `issues`, because a scope filter that
     hides an intermediate bead would otherwise sever the chain to everything
-    below it. Only the final membership test is scoped.
-
-    Nothing here matches on id *text*. Dotted ids like 'proj-a1b.4' look like
-    they encode parentage, but 'bd update --parent' reparents without
-    renumbering, so a moved bead keeps an id that names its former parent.
+    below it. Only the final membership test is scoped. The walk itself is
+    bdutils.descendant_ids(), shared with bd-tree.
     """
-    children: dict[str, list[str]] = {}
-    for issue in topology:
-        parent = issue.get("parent")
-        iid = issue_id(issue)
-        if parent and iid:
-            children.setdefault(parent, []).append(iid)
-
+    children = children_index(topology)
     in_scope = {issue_id(i) for i in issues}
-    members: dict[str, set[str]] = {}
-    for root in roots:
-        found: set[str] = set()
-        # `seen` bounds the walk, so a parent cycle (which bd should never emit,
-        # but nothing here guarantees) terminates instead of spinning.
-        stack = [root]
-        seen = {root}
-        while stack:
-            current = stack.pop()
-            if current in in_scope:
-                found.add(current)
-            for child in children.get(current, []):
-                if child not in seen:
-                    seen.add(child)
-                    stack.append(child)
-        members[root] = found
+    members = {
+        root: ({root} | descendant_ids(children, root)) & in_scope for root in roots
+    }
 
     keep: set[str] = set()
     for found in members.values():

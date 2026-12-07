@@ -46,6 +46,7 @@ COMMANDS = [
     "claude-session-report",
     "claude-sessions-review",
     "bd-find-live",
+    "bd-tree",
     "claude-memory-check",
     "claude-memory-setup",
 ]

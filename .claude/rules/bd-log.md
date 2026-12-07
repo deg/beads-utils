@@ -310,6 +310,11 @@ as the *root* is inert: the walk seeds the named root unconditionally, so
 both orderings keep the child, and a cold-eyes review found exactly that
 fixture passing with the filter moved to the wrong side.
 
+Since beads-utils-cec the walk itself is `bdutils.descendant_ids()`, shared
+with `bd-tree`; `select_subtrees` keeps the scoping. The cycle guard and the
+refusal to read parentage from id text now live there, and these tests still
+guard them through `select_subtrees`.
+
 ## Manual checks
 
 Run against this repo, which is itself a beads project:

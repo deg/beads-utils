@@ -20,39 +20,6 @@ def bead(iid, **fields):
     return base
 
 
-# --- parked_ids ------------------------------------------------------------
-
-
-def test_a_bead_blocked_on_a_deferred_bead_is_parked():
-    assert bd_find_live.parked_ids(["m"], {"gate"}, {"m": ["gate"]}) == {"m"}
-
-
-def test_a_bead_blocked_through_its_parent_is_parked():
-    """The batch-gate shape: the parent sits on the gate, the child on the parent."""
-    parked = bd_find_live.parked_ids(
-        ["parent", "child"], {"gate"}, {"parent": ["gate"], "child": ["parent"]},
-    )
-    assert parked == {"parent", "child"}
-
-
-def test_a_bead_blocked_on_live_work_is_not_parked():
-    """Waiting on an open bead is a dependency, not a parking."""
-    assert bd_find_live.parked_ids(["b"], set(), {"b": ["a"]}) == set()
-
-
-def test_an_unblocked_bead_is_not_parked():
-    assert bd_find_live.parked_ids(["a"], {"gate"}, {}) == set()
-
-
-def test_one_deferred_blocker_among_live_ones_still_parks():
-    assert bd_find_live.parked_ids(["b"], {"gate"}, {"b": ["a", "gate"]}) == {"b"}
-
-
-def test_a_dependency_cycle_terminates():
-    """bd refuses cycles, but a walk that could hang on one is still a bug."""
-    assert bd_find_live.parked_ids(["a", "b"], set(), {"a": ["b"], "b": ["a"]}) == set()
-
-
 # --- lean ------------------------------------------------------------------
 
 
