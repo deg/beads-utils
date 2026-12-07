@@ -48,7 +48,8 @@ ELLIPSIS = "..."
 ALSO_NEEDS = "<- also needs"
 MIN_TITLE = 20
 # Room left for the tag column when fitting titles to the terminal: the
-# longest tag, '[in progress]', plus its two-space gap.
+# longest tag, '[in progress]', plus its two-space gap. A line that also
+# carries a note cuts its own title further, so the note fits too.
 TAG_ROOM = 15
 
 TAG_COLORS = {
@@ -115,8 +116,8 @@ def build_forest(members: set[str], by_id: dict[str, dict]) -> Forest:
 
     A bead goes under its blocker with the longest chain of waiting in front
     of it, so the longest path through the work reads as one branch. Its
-    other in-scope blockers are named as "also needs", except those its
-    placed blocker already waits on, directly or through others: those are
+    other in-scope blockers are named as "also needs", except those another
+    of its blockers already waits on, directly or through others: those are
     implied, and naming them would list half the branch above.
     """
     forest = Forest(members=members)
@@ -130,8 +131,10 @@ def build_forest(members: set[str], by_id: dict[str, dict]) -> Forest:
             outside.update(extra)
     forest.outside = sorted(outside, key=natural_key)
 
-    # bd refuses dependency cycles; `visiting` only keeps the walks finite
-    # if one ever got through.
+    # bd refuses dependency cycles: `bd dep add` checks each new edge, and a
+    # bulk add skipping that still gets a whole-graph check. `visiting` and
+    # the early `upstream` entry only keep these walks finite; the beads of a
+    # cycle would not be drawn, and nothing here tries to.
     depth: dict[str, int] = {}
     visiting: set[str] = set()
 
@@ -160,7 +163,7 @@ def build_forest(members: set[str], by_id: dict[str, dict]) -> Forest:
         primary = max(ordered, key=chain)  # max keeps the first of a tie
         forest.placed_under[m] = primary
         forest.under.setdefault(primary, []).append(m)
-        implied = waits_on(primary)
+        implied = set().union(*(waits_on(b) for b in ordered))
         extra = [b for b in ordered if b != primary and b not in implied]
         for b in extra:
             forest.stubs.setdefault(b, []).append(m)
@@ -262,12 +265,17 @@ def render(groups: list[list[Row]], width: int | None, color: bool) -> list[str]
             if r.stub:
                 lines.append(head + paint(r.title, "dim", color))
                 continue
+            tag = f"[{r.tag}]" if r.tag else ""
             tail = "  ".join(p for p in (
-                paint(f"[{r.tag}]", TAG_COLORS.get(r.tag, ""), color) if r.tag else "",
-                r.note,
-            ) if p)
-            title = truncate(r.title, title_w)
-            lines.append((head + (title.ljust(title_w) + "  " + tail if tail else title)).rstrip())
+                paint(tag, TAG_COLORS.get(r.tag, ""), color), r.note) if p)
+            room = title_w
+            if width and r.note:
+                # Measured on the plain text: color escapes take no columns.
+                plain = len("  ".join(p for p in (tag, r.note) if p))
+                room = min(title_w, max(MIN_TITLE, width - id_w - 2 - plain))
+            # A line cut further for its note gives up the aligned tag column.
+            title = truncate(r.title, room)
+            lines.append((head + (title.ljust(room) + "  " + tail if tail else title)).rstrip())
     return lines
 
 
@@ -294,7 +302,7 @@ def main() -> int:
             "\n"
             "Each bead sits under the blocker at the end of its longest chain of\n"
             "waiting. '<- also needs' names its other open blockers, except those\n"
-            "already implied by the one it sits under, and each of those blockers\n"
+            "another of its blockers already waits on, and each one named\n"
             "gets a stub line, '(above)' or '(below)', pointing back at it. Ids\n"
             "starting with '.' are relative to the root.\n"
             "\n"

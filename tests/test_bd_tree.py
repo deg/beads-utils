@@ -93,6 +93,19 @@ def test_a_blocker_implied_through_another_branch_is_also_dropped():
     assert forest.stubs["e.9"] == ["e.2"]
 
 
+def test_a_blocker_another_extra_blocker_waits_on_is_dropped():
+    """e.5 sits under e.2 and also waits on e.3 and e.4; e.4 already waits on
+    e.3, so naming e.3 too would repeat what e.4's own line says. Found by a
+    cold review: the first cut reduced only against the placed blocker."""
+    forest, _ = forest_of(
+        bead("e.1"), bead("e.2", needs=["e.1"]), bead("e.3"), bead("e.4", needs=["e.3"]),
+        bead("e.5", needs=["e.2", "e.3", "e.4"]),
+    )
+    assert forest.placed_under["e.5"] == "e.2"
+    assert forest.also_needs["e.5"] == ["e.4"]
+    assert "e.5" not in forest.stubs.get("e.3", [])
+
+
 def test_a_tie_between_blockers_goes_to_the_lower_id():
     forest, _ = forest_of(bead("e.10"), bead("e.9"), bead("e.3", needs=["e.10", "e.9"]))
     assert forest.placed_under["e.3"] == "e.9"
@@ -120,8 +133,9 @@ def test_only_blocks_edges_are_drawn():
     assert forest.also_needs == {}
 
 
-def test_a_dependency_cycle_terminates():
-    """bd refuses cycles, but a walk that could hang on one is still a bug."""
+def test_a_dependency_cycle_does_not_hang_the_walk():
+    """bd refuses cycles, so only termination is promised: a cycle's beads are
+    not drawn. A walk that could hang on one would still be a bug."""
     forest, by_id = forest_of(bead("e.1", needs=["e.2"]), bead("e.2", needs=["e.1"]))
     bd_tree.layout(forest, by_id, {}, ROOT)
 
@@ -228,6 +242,18 @@ def test_a_width_cuts_titles_but_keeps_the_tags_aligned():
     assert all(len(ln) <= 40 for ln in lines)
     assert "..." in lines[0]
     assert lines[0].index("[ready]") == lines[1].index("[ready]")
+
+
+def test_a_width_leaves_room_for_the_also_needs_note():
+    """The first cut reserved room for the tag only, so a line carrying
+    '<- also needs' ran past the width it was told to fit."""
+    lines = lines_of(
+        bead("e.1", title="A" * 60), bead("e.2", title="B" * 60),
+        bead("e.3", needs=["e.1", "e.2"], title="C" * 60), width=48,
+    )
+    noted = [ln for ln in lines if "also needs" in ln]
+    assert noted and all(len(ln) <= 48 for ln in noted), noted
+    assert all(len(ln) <= 48 for ln in lines), lines
 
 
 def test_no_width_never_cuts():

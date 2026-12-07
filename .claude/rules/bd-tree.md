@@ -46,12 +46,14 @@ that tree. Design agreed in beads-utils-cec.
   chain of waiting in front of it, so the longest path through the work
   reads as one branch. A tie goes to the lower id (natural order, `.9`
   before `.10`).
-- **"<- also needs"** names a bead's other open blockers, except those its
-  placed blocker already waits on, directly or through others (a transitive
-  reduction): naming those would list half the branch above. Open blockers
-  outside the scope are always named, and listed with their titles under
-  "Needed from outside it". A blocker `bd list` does not know (another
-  project's) counts as open, since nothing here can say it is done.
+- **"<- also needs"** names a bead's other open blockers, except those any
+  of its blockers already waits on, directly or through others (a transitive
+  reduction): naming those would repeat what a line above already says. The
+  first cut reduced only against the blocker the bead sits under, and a cold
+  review found `.5 <- also needs .3, .4` with `.4` itself waiting on `.3`.
+  Open blockers outside the scope are always named, and listed with their
+  titles under "Needed from outside it". A blocker `bd list` does not know
+  (another project's) counts as open, since nothing here can say it is done.
 - **Stubs**: each blocker named in "also needs" gets a leaf line under it,
   `<id> (above)` or `(below)`, pointing at where the waiting bead is drawn,
   so every blocker shows everything it holds up. A bead with only stubs
@@ -64,11 +66,16 @@ that tree. Design agreed in beads-utils-cec.
   blocker, since the position already says it; it still shows on a root that
   waits only on something outside.
 - **Ids** are shortened relative to the root (`.4.2`); others stay full.
-  Titles are cut to fit the terminal, never rewritten. `--width=0`, a pipe
+  Titles are cut to fit the terminal, never rewritten. A line with an
+  "also needs" note cuts its own title further so the note fits, and gives
+  up the aligned tag column to do it (never below 20 characters of title). `--width=0`, a pipe
   and `--markdown` never cut.
 - **`--markdown`** is a dated snapshot to paste into a doc: a heading, a line
   saying it goes stale and naming the live command, the tree in a fenced
   block, and the outside beads as a list. No color.
+- **Cycles are not handled.** bd refuses them (`bd dep add` checks each
+  new edge; a bulk add that skips it still gets a whole-graph check), so the
+  walks only promise to terminate: a cycle's beads would not be drawn.
 - Closed beads (`--all`) were left out until asked for: `bd-log --children`
   already shows an epic's history.
 
