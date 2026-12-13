@@ -92,6 +92,9 @@ sends back for a fix must not leave a closed bead behind it.
 
   A bead that is merely blocked or no longer wanted is **not** done: that is `/defer`'s job,
   and closing to park destroys discoverability.
+- If the work is on a branch with work-in-progress commits, squash them into meaningful,
+  atomic checkpoints before merging: often one commit per bead, but keep more when each
+  carries a meaningful quantum of work.
 - Create a git commit message with the bead ID parenthesized at the end of the first line, e.g.: `Add report lineage fields (proj-d3j.2)`
 - Check the bead's notes for design decisions and context that should inform the commit message
 - Ask the user for approval, then run `git commit`
