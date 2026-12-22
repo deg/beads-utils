@@ -109,7 +109,7 @@ bare names and read an optional extension file of yours before the project's:
 | Skill | Scope | When |
 |---|---|---|
 | `/start-task` | one task | Before any code: load context, interview, create and claim a bead, plan, wait for a go-ahead |
-| `/finalize` | one task | When a bead's work is done: review, tests, gates, a commit you approve, then `bd close` |
+| `/finalize` | one task | When a bead's work is done: review, tests, gates, a commit once you have run it, then `bd close` |
 | `/close-shop` | the session | Once, at the end: audit every memory and open bead against what changed, then record what was learned |
 | `/defer` | one bead | Park without closing, recording the gate for revisiting |
 | `/review-titles` | the open beads | Check each title against the title rules and retitle them one at a time, each answered in a word |

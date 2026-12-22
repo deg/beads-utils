@@ -17,7 +17,7 @@ well:
 | Skill | Scope | When |
 |---|---|---|
 | `/start-task` | one task | Before any code: load the beads context, interview, create and claim a bead, read the affected files, propose a plan, wait for a go-ahead |
-| `/finalize` | one task | When a bead's work is done: self-review, tests, lint and test until clean, a senior review, a commit you approve, then `bd close`. Once per bead |
+| `/finalize` | one task | When a bead's work is done: self-review, tests, lint and test until clean, a senior review, a commit once you have run the work, then `bd close`. Once per bead |
 | `/close-shop` | the session | Once, at the end: audit every standing memory and every open bead against what the session changed, correct what rotted, and only then record what was learned |
 | `/defer` | one bead | Park a bead without closing it, recording the gate for revisiting; never `bd close` to park |
 | `/review-titles` | the open beads | Check every title against the title rules and the code, say which are kept, then show the rest one at a time for a one-word answer |

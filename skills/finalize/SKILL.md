@@ -1,6 +1,6 @@
 ---
 name: finalize
-description: Finalize work on one bead — self-review, refactor, add tests, run lint and tests until clean, get a senior review, then commit with the user's approval and close the bead. Use for /finalize, or when the user says a task's work is done. Runs once per bead; /close-shop closes the session.
+description: Finalize work on one bead — self-review, refactor, add tests, run lint and tests until clean, get a senior review, then commit once the user has verified the work, and close the bead. Use for /finalize, or when the user says a task's work is done. Runs once per bead; /close-shop closes the session.
 ---
 
 # Finalize work on an issue
@@ -68,9 +68,9 @@ With the change complete, lint-clean, and tests passing, get a senior review **b
 
 ## 9. Close Issue
 
-**Close the bead last — after the commit is approved, not before.** The neighbour check
-below can change what the commit message should say, and a commit the user declines or
-sends back for a fix must not leave a closed bead behind it.
+**Close the bead last — after the commit, not before.** The neighbour check below can
+change what the commit message should say, and work the user's own run sends back for a
+fix must not leave a closed bead behind it.
 
 - **Check which *other* beads this work changed.** Closing your own bead is the easy
   half; the beads that quietly became done — or half-done — are the ones nobody looks at
@@ -97,7 +97,14 @@ sends back for a fix must not leave a closed bead behind it.
   carries a meaningful quantum of work.
 - Create a git commit message with the bead ID parenthesized at the end of the first line, e.g.: `Add report lineage fields (proj-d3j.2)`
 - Check the bead's notes for design decisions and context that should inform the commit message
-- Ask the user for approval, then run `git commit`
+- **Commit only after the user has verified the work.** Tell them how: the command to
+  run and the output to expect, or for a doc or an image, the file to look at. Then ask
+  whether they have run it (or looked). Commit when they report that it works, or say
+  outright to commit without trying it. Do not ask "OK to commit?": a yes to that answers
+  the proposal, not whether the code works, and your own gates passing is evidence for
+  presenting the work, not a substitute for the user running it. Show the proposed commit
+  message too, but do not fold it into the question: a yes to a bundle of approvals is
+  still not a report that the work runs.
 - Only now, `bd close <id> --suggest-next`. What `--suggest-next` prints is work that just
   became *startable* — next-work, not beads to re-verdict against the bullet above.
 - **DO NOT run `bd sync` or `git push`**
