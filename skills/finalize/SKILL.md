@@ -11,7 +11,10 @@ Perform the following steps **in order**. Do not skip steps.
 
 Before changing anything, review your own work with a critical eye:
 
-- Run `git diff` to see all changes made this session
+- Collect **the bead's whole change**: its commits plus everything uncommitted. A bare
+  `git diff` shows neither the commits nor new files. Run `git add -N <new files>` so new
+  files show in diffs, then `git diff <the commit before the bead's first>`, or
+  `git diff HEAD` if nothing is committed yet.
 - Check for **wrong-approach errors**: did you pick a strategy that's more complex than needed? Is there a simpler, more standard way to achieve the same thing?
 - Check for **misread-code errors**: did you assume something about the existing codebase that isn't true? Verify key assumptions by re-reading the relevant code.
 - Check for **logic inversions**: RTL/LTR swaps, off-by-one errors, flipped conditionals, wrong operator
@@ -59,10 +62,43 @@ If neither exists, skip this step.
 
 ## 8. Senior Review
 
-With the change complete, lint-clean, and tests passing, get a senior review **before** committing:
+With the change complete, lint-clean, and tests passing, get a cold review **before**
+committing. For a trivial diff (a typo, a one-line doc fix), step 1's advisor call is
+enough if it ran: go on to step 9.
 
-- Call `advisor()` on the finished change. It is transcript-aware: it knows your intent and what you tried, so it judges whether the whole change is sound.
-- **Scale by change size.** For a non-trivial diff, *also* spawn one fresh subagent (`Explore` or `general-purpose`) given only the diff and a one-line scope. Because it has none of your reasoning, it reads the code cold — an independent fresh-eyes pass that isn't anchored to how you narrated your own work. For a trivial diff, `advisor()` alone is enough.
+- **List the bead's files afresh**, since steps 2–7 may have added some (new tests above
+  all). Run `git add -N` on any new ones, then `git diff --name-only <base>`, where
+  `<base>` is the commit before the bead's first, or `HEAD` if nothing is committed
+  yet. Keep deleted files and both names of a rename in the list, so the review sees
+  what was removed.
+- **Run Claude Code's `/code-review`** with the Skill tool (skill `code-review`). Its
+  arguments are `high --include-nits --max-findings default`, then the target:
+  - **Nothing committed yet:** the files, `<file> <file> ...`.
+  - **Only commits:** the range, `<base>..HEAD`.
+  - **Both:** two calls, one with the files and one with the range. A range drops
+    uncommitted work, and how a path target treats commits is up to the reviewing agent:
+    one read only the working tree.
+
+  Why each argument:
+  - **`high`.** Without a level it reuses the one the user last typed, even in an
+    earlier session. Never `max` or `ultra`: they start many reviewer agents, and
+    spending that is the user's call.
+  - **`--include-nits`.** On recent models, below `max`, a broken `CLAUDE.md` rule is
+    graded a nit and left out unless asked for. Bugs that predate the change stay out:
+    they are not this bead's.
+  - **`--max-findings default`.** A cap on findings is sticky too. One the user once set
+    would cut this list short without saying so.
+  - **A target.** With none it reviews every commit ahead of `origin`'s default branch,
+    which sweeps in other beads' unpushed work, and it skips untracked files.
+  - **Never `--fix`.** The user decides on each finding (below).
+
+  It runs in the background, as a separate agent with none of your reasoning, so it
+  reads the code cold, not anchored to how you narrated your own work. **Do not start
+  step 9 until its findings have arrived.** End the turn to wait for them if you must.
+- If `/code-review` is not available, spawn one fresh subagent (`general-purpose`)
+  instead, given only the bead's diff and a one-line scope, for the same cold read.
+- **Check each finding before proposing a fix.** Confirm its failure scenario can happen
+  in this code. A reviewer's hypothetical is not by itself a reason to add code.
 - **Surface every finding to the user**, each with your proposed response (fix / won't-fix / not-a-bug). The user decides what to act on — do not silently apply or dismiss findings.
 - If the user opts to fix something, make the fix and re-run steps 5–6 (lint and test) before continuing. Only proceed to close once gates pass again.
 

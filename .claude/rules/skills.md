@@ -119,6 +119,63 @@ is not this repo's (`[breaking]`, `[feature]`, `[fix]`, `[refactor]`,
 `[cleanup]`); the skill reads the existing CHANGELOG and matches its style,
 so both are right where they are used.
 
+## `/finalize`'s cold review is `/code-review` (beads-utils-7s4)
+
+Claude Code ships `/code-review`, which does one of `/finalize`'s nine steps: the cold
+review in step 8. The other steps (tests, extensions, the lint-and-test loop, the
+neighbouring-bead check, commit and close) have no built-in equivalent, so `/finalize`
+calls `/code-review` instead of being replaced by it.
+
+The evidence, from an audit of 18 `/finalize` runs in 12 sessions (December 2026):
+- **The hand-built cold subagent** that step 8 used to spawn found about 65 real findings
+  in 16 of 17 runs.
+- **The step 1 advisor** found about 12.
+- **A second advisor call in step 8** ran in about 9 runs and had a visible effect in few
+  of them: 5 or 6 findings of its own, plus 3 bugs the subagent found as well. It was
+  dropped. The advisor's replies are encrypted in transcripts, so its counts are a floor.
+- **`/code-review` at `high`** ran in one session and found defects the subagent and the
+  advisor had both passed. One session is thin evidence. So the owner's user-level
+  extension runs a trial: the step 8 advisor call, the cold subagent and `/code-review`
+  side by side for five runs. Its result is beads-utils-2z0's to record here.
+
+How it is called, each choice checked rather than assumed:
+- **A target, not the default.** In a scratch repo with a bug planted in each place a
+  change can sit (`claude -p "/code-review low <target>"`, once per target):
+  - With no target it reviewed an earlier bead's unpushed commit too, and skipped an
+    untracked file.
+  - A range target reviewed only its commits, dropping uncommitted work.
+  - Paths reviewed the change at those paths, uncommitted and `git add -N` files
+    included, but not an older bug already pushed in a file with a new edit.
+  - What a path target does with commits is the reviewing agent's choice, not defined
+    by the skill. At `low` it found an unpushed commit's bug, and after a push it still
+    found the bug in an otherwise unchanged file. But a live run at `high` read only
+    `git diff HEAD -- <files>`. So commits always get a range review, and uncommitted
+    work a path review.
+  - Step 8 lists the files just before the call, after step 3 has added its tests,
+    from `git diff --name-only`, so deletions and both sides of a rename are passed. A
+    file an earlier unpushed bead also touched brings that bead's edits along, which is
+    accepted.
+- **An explicit level.** Without one, the level is sticky across sessions (the docs say
+  so), so a review the user once ran at `max` would make every later bead start a
+  `max` review.
+- **`--include-nits`.** On Fable and Opus 5.5 or later, below `max`, nits are hidden,
+  and a broken `CLAUDE.md` rule is a nit. The cold subagent used to report those.
+  `--include-pre-existing` is not passed: older bugs are not the bead's.
+- **`--max-findings default`.** The cap is sticky like the level. Passing `default`
+  resets a cap the user set for their own reviews, which is accepted: a list cut short
+  without notice is worse.
+- **No `--fix`.** Every finding goes to the user with a proposed response, as before.
+- **It reads cold.** The docs say a terminal review runs as a background subagent with
+  its own context, and the Skill tool reported a forked launch. Called from a skill, its
+  findings arrive later as a notification, so the skill says not to start step 9 until
+  they have.
+- **The subagent is kept as a fallback.** The skill is public, and not every Claude Code
+  has `/code-review`.
+
+`/simplify` was considered for step 2 and not added: it applies its fixes without asking,
+starts four agents per bead, and does not cover step 2's house style (callers before
+callees, docstrings that say why).
+
 ## Manual checks
 
 ```bash
