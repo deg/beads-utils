@@ -131,12 +131,30 @@ The evidence, from an audit of 18 `/finalize` runs in 12 sessions (December 2026
   in 16 of 17 runs.
 - **The step 1 advisor** found about 12.
 - **A second advisor call in step 8** ran in about 9 runs and had a visible effect in few
-  of them: 5 or 6 findings of its own, plus 3 bugs the subagent found as well. It was
-  dropped. The advisor's replies are encrypted in transcripts, so its counts are a floor.
+  of them: 5 or 6 findings of its own, plus 3 bugs the subagent found as well. The
+  advisor's replies are encrypted in transcripts, so its counts are a floor.
 - **`/code-review` at `high`** ran in one session and found defects the subagent and the
-  advisor had both passed. One session is thin evidence. So the owner's user-level
-  extension runs a trial: the step 8 advisor call, the cold subagent and `/code-review`
-  side by side for five runs. Its result is beads-utils-2z0's to record here.
+  advisor had both passed.
+
+One session was thin evidence, so a trial ran all three side by side in step 8 of five
+`/finalize` runs (beads-utils-2z0, compare /finalize's three review passes after a trial;
+December 2026):
+
+| Pass | Found | Real | Real, not reported by `/code-review` |
+| --- | --- | --- | --- |
+| `/code-review high` | 46 | 36 | |
+| Cold subagent | 24 | 16 | 2, one of them also the advisor's |
+| Advisor | 20 | 18 | about 10 |
+
+- **The subagent is only a fallback**, for a Claude Code without `/code-review`. Beside
+  `/code-review` it added one finding of its own in five runs.
+- **Step 8 calls the advisor again**, after step 1's call. What it adds is of another
+  kind: stale docs and test instructions, unverified claims, test gaps. Three of the five
+  runs made a second call, and it seems to have added about one real finding in each.
+- **The advisor goes first**, since it sees the transcript and would echo the others.
+- **Limits.** The agent that did the work judged which findings were real. Some of the
+  advisor's were fixed before `/code-review` ran, so it could not have reported them.
+  Which advisor call made a finding was inferred from the messages around it.
 
 How it is called, each choice checked rather than assumed:
 - **A target, not the default.** In a scratch repo with a bug planted in each place a
@@ -169,8 +187,6 @@ How it is called, each choice checked rather than assumed:
   its own context, and the Skill tool reported a forked launch. Called from a skill, its
   findings arrive later as a notification, so the skill says not to start step 9 until
   they have.
-- **The subagent is kept as a fallback.** The skill is public, and not every Claude Code
-  has `/code-review`.
 
 `/simplify` was considered for step 2 and not added: it applies its fixes without asking,
 starts four agents per bead, and does not cover step 2's house style (callers before

@@ -62,10 +62,16 @@ If neither exists, skip this step.
 
 ## 8. Senior Review
 
-With the change complete, lint-clean, and tests passing, get a cold review **before**
-committing. For a trivial diff (a typo, a one-line doc fix), step 1's advisor call is
-enough if it ran: go on to step 9.
+With the change complete, lint-clean, and tests passing, get two reviews **before**
+committing: the advisor's, which knows the session, and a cold one, which does not. For a
+trivial diff (a typo, a one-line doc fix), step 1's advisor call is enough if it ran: go
+on to step 9.
 
+- **Call `advisor()` on the finished change**, even though step 1 called it: the tests,
+  docs and claims written since then are new to it. It catches what a cold read of the
+  diff tends to miss, such as stale docs and claims nobody checked. Call it before
+  starting the cold review, because it sees the whole transcript and would echo any
+  findings already there. (Skip this if no `advisor` tool is available.)
 - **List the bead's files afresh**, since steps 2–7 may have added some (new tests above
   all). Run `git add -N` on any new ones, then `git diff --name-only <base>`, where
   `<base>` is the commit before the bead's first, or `HEAD` if nothing is committed
