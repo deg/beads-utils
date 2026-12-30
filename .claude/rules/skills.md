@@ -21,7 +21,7 @@ interchangeable:
 | Skill | Scope | When |
 | --- | --- | --- |
 | `/start-task` | one task | Before writing code. Interviews first, then creates and claims a bead, and waits for a go-ahead. |
-| `/finalize` | one task | When a bead's work is done. Self-review, tests, gates, a senior review, a commit once the user has run the work, then `bd close`. Runs per bead. |
+| `/finalize` | one task | When a bead's work is done. Self-review, tests, gates, a senior review, a commit once the user has run the work, then `bd close` (after the merge, if there is a pull request). Runs per bead. |
 | `/close-shop` | the **session** | Once, at the end. Audits every standing memory and every open bead before adding anything new. |
 | `/defer` | one bead | Parks a bead without closing it, recording the gate for revisiting. The hook `defer-hint.sh` points at it. |
 | `/review-titles` | the open beads | Checks each title against `title-rules.md` and the code, says which are kept, then retitles the rest one at a time on a one-word answer. |

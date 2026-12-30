@@ -1,6 +1,6 @@
 ---
 name: finalize
-description: Finalize work on one bead — self-review, refactor, add tests, run lint and tests until clean, get a senior review, then commit once the user has verified the work, and close the bead. Use for /finalize, or when the user says a task's work is done. Runs once per bead; /close-shop closes the session.
+description: Finalize work on one bead — self-review, refactor, add tests, run lint and tests until clean, get a senior review, then commit once the user has verified the work, and close the bead (after the merge, if there is a pull request). Use for /finalize, or when the user says a task's work is done. Runs once per bead; /close-shop closes the session.
 ---
 
 # Finalize work on an issue
@@ -110,9 +110,9 @@ on to step 9.
 
 ## 9. Close Issue
 
-**Close the bead last — after the commit, not before.** The neighbour check below can
-change what the commit message should say, and work the user's own run sends back for a
-fix must not leave a closed bead behind it.
+**Close the bead last — after the commit, or after the merge if there is a pull request.**
+The neighbour check below can change what the commit message should say, and work that the
+user's own run or a reviewer sends back for a fix must not leave a closed bead behind it.
 
 - **Check which *other* beads this work changed.** Closing your own bead is the easy
   half; the beads that quietly became done — or half-done — are the ones nobody looks at
@@ -147,11 +147,21 @@ fix must not leave a closed bead behind it.
   presenting the work, not a substitute for the user running it. Show the proposed commit
   message too, but do not fold it into the question: a yes to a bundle of approvals is
   still not a report that the work runs.
-- Only now, `bd close <id> --suggest-next`. What `--suggest-next` prints is work that just
-  became *startable* — next-work, not beads to re-verdict against the bullet above.
+- **Does this work merge through a pull request?** It does if the project's instructions
+  say so for this user, or if the branch already has one. Then **do not close the bead
+  yet**: the review may still change the work. Leave it in progress, run
+  `bd update <id> --append-notes="Committed on <branch>; close after its pull request merges."`,
+  and tell the user that the push and the pull request come next. After the merge, run
+  `bd close <id> --reason="..." --suggest-next`, naming the commit as it landed on the
+  main branch, since a squash or a rebase changes the hash. Any other bead this change
+  finishes waits for the merge too.
+- Otherwise close it now: `bd close <id> --suggest-next`. What `--suggest-next` prints is
+  work that just became *startable* — next-work, not beads to re-verdict against the
+  neighbour check above.
 - **DO NOT run `bd sync` or `git push`**
 - **Then ask the user: was that the session's last bead?** If it was, `/close-shop` is next.
   You cannot know the answer — the session may well continue — so ask rather than guess, and
   ask rather than stay silent: `/close-shop` is the only thing that ever re-reads the
   standing memories and the still-open beads, and it only helps if it gets typed.
-- Work on this bead is complete from the agent's perspective. Stop here.
+- Work on this bead is complete from the agent's perspective, except for closing it after
+  a merge. Stop here.

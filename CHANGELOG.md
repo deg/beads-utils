@@ -26,6 +26,7 @@
 * [feature] Add seven Claude Code skills that carry a beads way of working, `/start-task`, `/finalize`, `/close-shop`, `/defer`, `/status`, `/changelog` and `/review-titles`, linked into `~/.claude/skills` by `make install-claude` so they answer to their bare names
   * `/review-titles` checks each open bead's title against the code and the title rules, then retitles them one at a time on a one-word answer; `make install-claude` offers to link the rules into `~/.claude/rules`, so they apply whenever an agent writes a title
   * `/finalize` commits only once you have run the work and said it works, not on a yes to "OK to commit?"
+  * `/finalize` leaves the bead open until the merge when the work goes through a pull request
   * `/finalize` gets its cold review from Claude Code's `/code-review`, aimed at just the bead's files, where it is available, after a second advisor call on the finished change
   * Each reads an optional extension file from `~/.claude/skill-extensions/` and then the project's `.claude/skill-extensions/`, user first, so standing permissions and project steps live outside the public skill
 * [feature] Add two Claude Code hooks for the beads workflow, installed by `make install-claude`: `claim-guard` turns a bead claim on a dirty git tree into a permission prompt (one bead, one commit), and `defer-hint` points the agent at `/defer` when you ask to park a bead in your own words
